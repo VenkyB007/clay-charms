@@ -1,0 +1,24 @@
+# Cloudflare host for the Clay shop (worker.js + core.js). Laptop host is server.js.
+name = "clay-charms"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+routes = [{ pattern = "clay.nikolatesla.co.in", custom_domain = true }]
+
+[triggers]
+crons = ["0 21 * * *"] # 02:30 IST: D1 dump to R2 backups/
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*", "/uploads/*", "/healthz", "/backup/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "clay-charms"
+database_id = "8aaa908c-cc63-4d76-ad72-ea55b91d40dd"
+
+[[r2_buckets]]
+binding = "PHOTOS"
+bucket_name = "clay-charms-photos"

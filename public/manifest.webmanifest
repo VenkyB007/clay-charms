@@ -1,0 +1,21 @@
+{
+  "name": "Clay Charms",
+  "short_name": "Clay Charms",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFF7EF",
+  "theme_color": "#FFF7EF",
+  "icons": [
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

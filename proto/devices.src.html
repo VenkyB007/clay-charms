@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clay Charms on phones</title>
+<meta name="claude:search" content="Preview of the Clay Charms handmade clay shop running on an iPhone and an Android phone, side by side in device frames. Tap through the shop, a product, the custom request form, orders and the owner's dashboard on each phone. Looks like a mobile app mockup on a coral background.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght,SOFT@9..144,600..800,100&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { color-scheme: light; --coral: #E2604A; --deep: #2B211C; --cream: #FFF7EF; }
+* { box-sizing: border-box; min-width: 0; }
+body { margin: 0; min-height: 100vh; background: var(--coral); color: #fff; font: 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif; overflow-x: clip; }
+header { max-width: 1240px; margin: 0 auto; padding: 28px 20px 8px; display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px 24px; }
+h1 { margin: 0; font: 700 clamp(32px, 5vw, 48px)/1.05 'Fraunces', serif; font-variation-settings: 'SOFT' 100; }
+header p { margin: 6px 0 0; color: #FFE3DB; max-width: 52ch; }
+.os-tabs { display: none; padding: 4px; border-radius: 999px; background: rgba(0,0,0,.16); }
+.os-tabs button { border: 0; background: none; color: #fff; font: 700 15px 'Plus Jakarta Sans', sans-serif; padding: 10px 22px; border-radius: 999px; min-height: 44px; cursor: pointer; }
+.os-tabs button.on { background: #fff; color: var(--deep); }
+.stage { max-width: 1240px; margin: 0 auto; padding: 18px 20px 40px; display: flex; justify-content: center; gap: 56px; flex-wrap: wrap; }
+.dev { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.dev h2 { margin: 0; font: 700 20px 'Fraunces', serif; font-variation-settings: 'SOFT' 100; }
+.dev h2 small { font: 500 13.5px 'Plus Jakarta Sans', sans-serif; color: #FFE3DB; margin-left: 6px; }
+.box { position: relative; }
+.phone { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #121212; box-shadow: 0 40px 80px -30px rgba(60, 10, 0, .6), inset 0 0 0 2px #3a3a3a; }
+.screen { position: absolute; overflow: hidden; background: var(--cream); }
+.screen iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.bar { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; justify-content: space-between; color: #111; pointer-events: none; z-index: 2; font-weight: 700; }
+.bar svg { height: 12px; }
+.home { position: absolute; left: 50%; transform: translateX(-50%); background: #111; border-radius: 3px; pointer-events: none; z-index: 2; }
+/* iPhone 15 */
+.ios .phone { width: 421px; height: 880px; border-radius: 68px; }
+.ios .screen { inset: 14px; border-radius: 55px; }
+.ios .bar { height: 54px; padding: 4px 34px 0 52px; font-size: 16px; }
+.ios .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 3; }
+.ios .home { bottom: 8px; width: 136px; height: 5px; }
+/* Pixel-style Android */
+.and .phone { width: 432px; height: 912px; border-radius: 44px; }
+.and .screen { inset: 10px; border-radius: 34px; }
+.and .bar { height: 36px; padding: 2px 22px 0 26px; font-size: 14px; font-weight: 600; }
+.and .hole { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); width: 13px; height: 13px; border-radius: 50%; background: #000; z-index: 3; }
+.and .home { bottom: 8px; width: 108px; height: 4px; opacity: .75; }
+.jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 440px; }
+.jump button { border: 0; border-radius: 999px; padding: 0 16px; min-height: 44px; font: 600 14px 'Plus Jakarta Sans', sans-serif; background: rgba(255,255,255,.18); color: #fff; cursor: pointer; }
+.jump button.on { background: #fff; color: var(--deep); }
+.jump button:focus-visible, .os-tabs button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.note { max-width: 1240px; margin: 0 auto; padding: 0 20px 36px; color: #FFE3DB; font-size: 13.5px; text-align: center; }
+@media (max-width: 900px) {
+  .os-tabs { display: flex; }
+  .stage { gap: 0; }
+  .dev:not(.show) { display: none; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Clay Charms on phones</h1><p>The same shop running on an iPhone and an Android phone. Tap around inside each screen, or jump to a view with the buttons under it.</p></div>
+  <div class="os-tabs" role="tablist"><button data-os="ios" class="on">iPhone</button><button data-os="and">Android</button></div>
+</header>
+<div class="stage" id="stage"></div>
+<p class="note">Sample products, orders and numbers. Each phone keeps its own demo data.</p>
+<script>
+{
+const SIG = '<svg viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>';
+const WIFI = '<svg viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.2a9.6 9.6 0 0 1 6.7 2.7l1.2-1.3A11.4 11.4 0 0 0 8 .4 11.4 11.4 0 0 0 .1 3.6l1.2 1.3A9.6 9.6 0 0 1 8 2.2zm0 3.6a6 6 0 0 1 4.2 1.7l1.2-1.3A7.8 7.8 0 0 0 8 4a7.8 7.8 0 0 0-5.4 2.2l1.2 1.3A6 6 0 0 1 8 5.8zm0 3.5a2.5 2.5 0 0 1 1.7.7L8 11.8 6.3 10A2.5 2.5 0 0 1 8 9.3z"/></svg>';
+const BAT = '<svg viewBox="0 0 27 12" fill="none"><rect x=".5" y=".5" width="23" height="11" rx="3.5" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="18" height="8" rx="2" fill="currentColor"/><path d="M25 4v4c.8-.3 1.5-1 1.5-2s-.7-1.7-1.5-2z" fill="currentColor" opacity=".4"/></svg>';
+const DEVICES = [
+  { id: 'ios', name: 'iPhone', sub: 'Safari or home screen', w: 421, h: 880, t: 54, b: 34, cut: '<i class="island"></i>' },
+  { id: 'and', name: 'Android', sub: 'Chrome or home screen', w: 432, h: 912, t: 36, b: 24, cut: '<i class="hole"></i>' },
+];
+const VIEWS = [
+  ['Shop', 'guest', 'shop'], ['Product', 'customer', 'p-p3'], ['Custom order', 'customer', 'custom'],
+  ['My orders', 'customer', 'orders'], ['Sign up', 'guest', 'account'], ['Owner: requests', 'admin', 'requests'], ['Owner: P & L', 'admin', 'money'],
+];
+const stage = document.getElementById('stage');
+stage.innerHTML = DEVICES.map((d, i) => `<section class="dev ${d.id} ${i ? '' : 'show'}" data-dev="${d.id}">
+  <h2>${d.name}<small>${d.sub}</small></h2>
+  <div class="box"><div class="phone"><div class="screen">${d.cut}
+    <div class="bar"><span>9:41</span><span style="display:flex;gap:6px;align-items:center">${SIG}${WIFI}${BAT}</span></div>
+    <iframe title="${d.name} preview" src="app.html?os=${d.id}&t=${d.t}&b=${d.b}&as=guest#shop"></iframe><i class="home"></i></div></div></div>
+  <div class="jump">${VIEWS.map((v, j) => `<button data-j="${j}" class="${j ? '' : 'on'}">${v[0]}</button>`).join('')}</div>
+</section>`).join('');
+
+const fit = () => {
+  const narrow = innerWidth <= 900;
+  for (const d of DEVICES) {
+    const el = stage.querySelector(`[data-dev="${d.id}"]`);
+    const s = Math.min(1, (innerHeight - (narrow ? 300 : 300)) / d.h, (narrow ? innerWidth - 32 : (Math.min(innerWidth, 1240) - 100) / 2) / d.w);
+    const sc = Math.max(.42, s);
+    el.querySelector('.box').style.cssText = `width:${d.w * sc}px;height:${d.h * sc}px`;
+    el.querySelector('.phone').style.transform = `scale(${sc})`;
+  }
+};
+const onResize = () => fit();
+addEventListener('resize', onResize); fit();
+
+stage.addEventListener('click', e => {
+  const b = e.target.closest('[data-j]'); if (!b) return;
+  const sec = b.closest('.dev'), d = DEVICES.find(x => x.id === sec.dataset.dev), [, as, hash] = VIEWS[+b.dataset.j];
+  sec.querySelector('iframe').src = `app.html?os=${d.id}&t=${d.t}&b=${d.b}&as=${as}&r=${Date.now()}#${hash}`;
+  sec.querySelectorAll('[data-j]').forEach(x => x.classList.toggle('on', x === b));
+});
+document.querySelectorAll('[data-os]').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll('[data-os]').forEach(x => x.classList.toggle('on', x === b));
+  stage.querySelectorAll('.dev').forEach(s => s.classList.toggle('show', s.dataset.dev === b.dataset.os));
+}));
+}
+</script>
+</body>
+</html>
