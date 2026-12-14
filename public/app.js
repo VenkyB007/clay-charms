@@ -256,6 +256,43 @@ function changePin(forced) {
   };
 }
 
+// ---------- owner alerts (web push) ----------
+const pushOk = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const b64uBytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - s.length % 4) % 4)), c => c.charCodeAt(0));
+async function pushSub() {
+  if (!pushOk()) return null;
+  const reg = await navigator.serviceWorker.getRegistration('/');
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function enablePush() {
+  if (!pushOk()) throw new Error(isIOS && !standalone() ? 'On iPhone: tap Share, then "Add to Home Screen", open Clay Charms from the Home Screen, and turn alerts on there.' : "This browser can't show notifications. Try Chrome on Android.");
+  if (await Notification.requestPermission() !== 'granted') throw new Error('Notifications are blocked for this site. Allow them in the browser settings, then try again.');
+  const reg = await navigator.serviceWorker.register('/sw.js');
+  await navigator.serviceWorker.ready;
+  const { key } = await api('GET', '/api/push/key');
+  const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(key) });
+  await api('POST', '/api/push/subscribe', { endpoint: sub.endpoint });
+}
+async function renderAlerts(box, onlyIfOff) {
+  const sub = await pushSub().catch(() => null);
+  if (onlyIfOff && sub) { box.innerHTML = ''; box.hidden = true; return; }
+  box.innerHTML = sub
+    ? `<b>New-order alerts are on</b> for this device.<div class="actions" style="margin-top:12px"><button class="btn sm" data-p="test">Send a test alert</button><button class="btn sm ghost" data-p="off">Turn off</button></div>`
+    : `<b>Get an alert on this phone for every new request</b><p class="hint" style="margin:4px 0 12px">Free. Works on Android Chrome${isIOS ? ', and on iPhone once the site is added to the Home Screen' : ''}.</p><button class="btn sm accent" data-p="on">${ic('spark', 'width="16" height="16"')} Turn on alerts</button>`;
+  $$('[data-p]', box).forEach(b => b.onclick = async () => {
+    try {
+      await busy(b, async () => {
+        if (b.dataset.p === 'on') { await enablePush(); toast('Alerts are on'); }
+        if (b.dataset.p === 'off') { const x = await pushSub(); if (x) { await api('POST', '/api/push/unsubscribe', { endpoint: x.endpoint }); await x.unsubscribe(); } toast('Alerts turned off'); }
+        if (b.dataset.p === 'test') { const r = await api('POST', '/api/push/test', {}); toast(r.devices ? 'Test sent. It should arrive in a few seconds.' : 'No devices are signed up for alerts'); }
+      });
+      renderAlerts(box, onlyIfOff);
+    } catch {}
+  });
+}
+
 // ---------- customer: shop ----------
 function productCard(p, i) {
   const tag = p.status === 'soldout' ? '<span class="tag out">Sold out</span>' : p.status === 'hidden' ? '<span class="tag hid">Hidden</span>' : '';
@@ -463,7 +500,8 @@ VIEWS.account = async v => {
   }
   v.innerHTML = `<div class="narrow"><h1 class="page-title">Hi, ${esc(S.me.name.split(' ')[0])}</h1><p class="page-sub">${isAdmin() ? 'You are signed in as the shop owner.' : 'Thanks for shopping handmade.'}</p>
     <div class="panel"><div class="cust" style="background:none;padding:0"><span class="av">${esc(S.me.name[0].toUpperCase())}</span><div class="who"><b>${esc(S.me.name)}</b><a>+91 ${esc(S.me.phone)}</a></div></div></div>
-    <div class="actions" style="margin-top:16px">${isAdmin() ? '<a class="btn ghost" href="#requests">Open requests</a><a class="btn ghost" href="#shop">View shop</a>' : '<a class="btn ghost" href="#orders">My orders</a>'}<button class="btn ghost" id="chpin">Change PIN</button><button class="btn soft" id="out">${ic('out', 'width="18" height="18"')} Sign out</button></div></div>`;
+    <div class="actions" style="margin-top:16px">${isAdmin() ? '<a class="btn ghost" href="#requests">Open requests</a><a class="btn ghost" href="#shop">View shop</a>' : '<a class="btn ghost" href="#orders">My orders</a>'}<button class="btn ghost" id="chpin">Change PIN</button><button class="btn soft" id="out">${ic('out', 'width="18" height="18"')} Sign out</button></div>${isAdmin() ? '<div class="panel" id="alerts" style="margin-top:16px"></div>' : ''}</div>`;
+  if (isAdmin()) renderAlerts($('#alerts', v));
   $('#chpin', v).onclick = () => changePin(false);
   $('#out', v).onclick = async () => { await api('POST', '/api/logout', {}); S.me = null; S.requests = S.sales = S.expenses = null; await loadProducts(); renderNav(); toast('Signed out'); location.hash = 'shop'; route(); };
 };
@@ -475,11 +513,12 @@ VIEWS.requests = async v => {
   const groups = { open: r => r.status === 'new' || r.status === 'accepted', done: r => r.status === 'done', cancelled: r => r.status === 'cancelled', all: () => true };
   const counts = Object.fromEntries(Object.entries(groups).map(([k, f]) => [k, all.filter(f).length]));
   const list = all.filter(groups[reqFilter]);
-  v.innerHTML = `<div class="admin-head"><h1>Requests</h1></div>
+  v.innerHTML = `<div class="admin-head"><h1>Requests</h1></div><div class="panel" id="alerts" style="max-width:760px;margin-bottom:16px;background:var(--butter);box-shadow:none" hidden></div>
     <div class="seg filter">${[['open', 'Open'], ['done', 'Done'], ['cancelled', 'Cancelled'], ['all', 'All']].map(([k, l]) => `<button data-f="${k}" class="${k === reqFilter ? 'on' : ''}">${l} ${counts[k] ? `<small>${counts[k]}</small>` : ''}</button>`).join('')}</div>
     ${S.resets.length ? `<div class="list" style="max-width:760px;margin-bottom:18px">${S.resets.map(resetCard).join('')}</div>` : ''}
     <div class="list" style="max-width:760px">${list.length ? list.map(reqCard).join('') : `<div class="empty"><div class="art">📭</div><h3>${reqFilter === 'open' ? 'All caught up' : 'Nothing here yet'}</h3><p>${reqFilter === 'open' ? 'New requests from customers will appear here.' : ''}</p></div>`}</div>`;
   $$('[data-f]', v).forEach(b => b.onclick = () => { reqFilter = b.dataset.f; paint('requests'); });
+  pushSub().catch(() => null).then(sub => { const box = $('#alerts', v); if (!sub && box) { box.hidden = false; renderAlerts(box, true); } });
   $$('[data-act]', v).forEach(b => b.onclick = () => reqAction(all.find(r => r.id === b.dataset.id), b.dataset.act, b));
   $$('[data-reset]', v).forEach(b => b.onclick = () => resetAction(S.resets.find(r => r.id === b.dataset.reset), b.dataset.do, b));
 };

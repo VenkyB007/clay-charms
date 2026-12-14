@@ -6,6 +6,9 @@ compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 routes = [{ pattern = "clay.nikolatesla.co.in", custom_domain = true }]
 
+[vars]
+VAPID_PUBLIC = "BDRqghgsfh1PpTA2Bak6TGOaC_WrKo44DjW8HXt8edxcVw09kwcHAu64mEKQcCwNuYw0us0bESbYldreS-GQsp4" # public half of the push key; private half is the VAPID_PRIVATE secret
+
 [triggers]
 crons = ["0 21 * * *"] # 02:30 IST: D1 dump to R2 backups/
 

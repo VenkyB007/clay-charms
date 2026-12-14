@@ -2,9 +2,10 @@
 // Laptop host is server.js; both run core.js.
 import { Buffer } from 'node:buffer';
 import core from './core.js';
+import push from './push.js';
 
 const { handle, emptyDb, setSeedAdmin } = core;
-const ARRAYS = ['users', 'products', 'requests', 'sales', 'expenses', 'resets'];
+const ARRAYS = ['users', 'products', 'requests', 'sales', 'expenses', 'resets', 'pushsubs'];
 const MAPS = ['sessions', 'fails'];
 
 // D1 keeps one row per record (coll, id, data JSON). A request loads all rows, runs, then writes back only
@@ -40,6 +41,18 @@ function d1Store(env) {
       return o && { body: await o.arrayBuffer() };
     },
   };
+}
+
+// ---------- owner alerts ----------
+async function notifyOwner(env) {
+  if (!env.VAPID_PRIVATE) return;
+  const jwk = JSON.parse(env.VAPID_PRIVATE);
+  const { results } = await env.DB.prepare("SELECT id, data FROM docs WHERE coll = 'pushsubs'").all();
+  await Promise.all(results.map(async r => {
+    const status = await push.sendPush(JSON.parse(r.data).endpoint, env.VAPID_PUBLIC, jwk).catch(() => 0);
+    if (status === 404 || status === 410) await env.DB.prepare("DELETE FROM docs WHERE coll = 'pushsubs' AND id = ?1").bind(r.id).run();
+    else if (status >= 400 || status === 0) console.error('push failed', status);
+  }));
 }
 
 // ---------- backups ----------
@@ -79,7 +92,7 @@ async function backupApi(request, env, p) {
 
 export default {
   async scheduled(event, env, ctx) { ctx.waitUntil(dumpD1(env)); },
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     setSeedAdmin(env);
     const url = new URL(request.url);
     const p = url.pathname;
@@ -92,6 +105,7 @@ export default {
       body: Buffer.from(await request.arrayBuffer()),
       ip: headers['cf-connecting-ip'] || '', https: url.protocol === 'https:',
     }, d1Store(env));
+    if (out.events && out.events.length) ctx.waitUntil(notifyOwner(env));
     const h = new Headers(out.headers);
     for (const c of out.cookies || []) h.append('Set-Cookie', c);
     return new Response(request.method === 'HEAD' ? null : out.body, { status: out.status, headers: h });

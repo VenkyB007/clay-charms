@@ -6,8 +6,8 @@ const config = require('./config.json');
 const SHOP = { name: config.shopName || 'Clay Charms', tagline: config.tagline || '', whatsapp: config.whatsapp || '' };
 
 // A store gives: load() -> { db, meta }, save(db, meta, files), getUpload(name) -> { body, type } | null
-const emptyDb = () => ({ users: [], sessions: {}, products: [], requests: [], sales: [], expenses: [], resets: [], fails: {} });
-let db, dirty, pendingFiles;
+const emptyDb = () => ({ users: [], sessions: {}, products: [], requests: [], sales: [], expenses: [], resets: [], pushsubs: [], fails: {} });
+let db, dirty, pendingFiles, events;
 const save = () => { dirty = true; };
 
 const hex = bytes => Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -34,8 +34,11 @@ async function checkPin(pin, stored) {
 
 // Owner account, created the first time the store has no admin, from ADMIN_PHONE / ADMIN_PIN / ADMIN_NAME
 // (env vars or Worker secrets; never in this public repo). Without them no owner is created.
-let SEED_ADMIN = null;
-const setSeedAdmin = env => { if (env && env.ADMIN_PHONE && env.ADMIN_PIN) SEED_ADMIN = { phone: env.ADMIN_PHONE, pin: env.ADMIN_PIN, name: env.ADMIN_NAME || 'Owner' }; };
+let SEED_ADMIN = null, VAPID_PUBLIC = '';
+const setSeedAdmin = env => {
+  if (env && env.ADMIN_PHONE && env.ADMIN_PIN) SEED_ADMIN = { phone: env.ADMIN_PHONE, pin: env.ADMIN_PIN, name: env.ADMIN_NAME || 'Owner' };
+  if (env && env.VAPID_PUBLIC) VAPID_PUBLIC = env.VAPID_PUBLIC;
+};
 setSeedAdmin(typeof process !== 'undefined' ? process.env : null);
 async function ensureAdmin() {
   if (!SEED_ADMIN || db.users.some(u => u.role === 'admin')) return;
@@ -179,7 +182,7 @@ route('POST', '/api/pin-reset', (ctx, body) => {
   const u = db.users.find(x => x.phone === phone);
   if (u && u.role !== 'admin' && !db.resets.some(r => r.userId === u.id && r.status === 'open')) {
     db.resets.push({ id: newId(), userId: u.id, name: u.name, phone: u.phone, status: 'open', createdAt: now() });
-    save();
+    save(); events.push('reset');
   }
   return { ok: true };
 });
@@ -196,6 +199,34 @@ route('POST', '/api/resets/:id', async (ctx, body, id) => {
   delete db.fails['ph:' + u.phone];
   r.status = 'done'; r.closedAt = now(); save();
   return r;
+});
+
+// Owner alerts (web push). Only push services' own hosts are accepted as endpoints.
+const PUSH_HOSTS = /^https:\/\/([\w-]+\.)*(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)\//;
+route('GET', '/api/push/key', () => ({ key: VAPID_PUBLIC }));
+route('POST', '/api/push/subscribe', (ctx, body) => {
+  const u = needAdmin(ctx.user), ep = String(body.endpoint || '');
+  if (ep.length > 1000 || !PUSH_HOSTS.test(ep)) bad('This browser\'s push service is not supported');
+  if (!db.pushsubs.some(x => x.endpoint === ep)) { db.pushsubs.push({ id: newId(), userId: u.id, endpoint: ep, createdAt: now() }); save(); }
+  return { ok: true };
+});
+route('POST', '/api/push/unsubscribe', (ctx, body) => {
+  needAdmin(ctx.user);
+  const n = db.pushsubs.length; db.pushsubs = db.pushsubs.filter(x => x.endpoint !== body.endpoint);
+  if (db.pushsubs.length !== n) save();
+  return { ok: true };
+});
+route('POST', '/api/push/test', (ctx) => { needAdmin(ctx.user); events.push('test'); return { devices: db.pushsubs.length }; });
+// What the alert says: the newest new request or open PIN reset.
+route('GET', '/api/push/latest', (ctx) => {
+  needAdmin(ctx.user);
+  const items = [
+    ...db.requests.filter(r => r.status === 'new').map(r => ({ at: r.createdAt, title: 'New request from ' + r.name, body: (r.type === 'custom' ? 'Custom ' + (r.custom.kind || 'piece').toLowerCase() + ': ' + r.custom.description.slice(0, 80) : r.productName + (r.qty > 1 ? ' × ' + r.qty : '')), tag: 'req-' + r.id })),
+    ...db.resets.filter(r => r.status === 'open').map(r => ({ at: r.createdAt, title: r.name + ' forgot their PIN', body: 'Tap to send a temporary PIN', tag: 'reset-' + r.id })),
+  ].sort((a, b) => (b.at > a.at ? 1 : -1));
+  const open = items.length;
+  const n = items[0] || { title: SHOP.name, body: 'Alerts are on. New requests will show up here.', tag: 'clay-test' };
+  return { title: n.title, body: open > 1 ? n.body + ` (+${open - 1} more waiting)` : n.body, tag: n.tag, url: '/#requests' };
 });
 
 // Products
@@ -261,7 +292,7 @@ route('POST', '/api/requests', (ctx, body) => {
     if (p.status !== 'available') bad('This piece is not available right now');
     Object.assign(r, { type: 'product', productId: p.id, productName: p.name, productImage: p.images[0], unitPrice: p.price });
   }
-  db.requests.push(r); save();
+  db.requests.push(r); save(); events.push('request');
   return r;
 });
 route('GET', '/api/requests', (ctx) => {
@@ -364,7 +395,7 @@ async function handle(req, store) {
       try { body = JSON.parse(req.body.toString('utf8')); } catch { throw new HttpError(400, 'Bad JSON'); }
     }
     const loaded = await store.load();
-    db = loaded.db; db.fails = db.fails || {}; dirty = false; pendingFiles = [];
+    db = { ...emptyDb(), ...loaded.db }; dirty = false; pendingFiles = []; events = [];
     await ensureAdmin();
     const ctx = { headers: req.headers, ip: req.ip, https: req.https, cookies: [] };
     ctx.user = currentUser(ctx);
@@ -372,7 +403,7 @@ async function handle(req, store) {
     try { result = await r.fn(ctx, body, ...r.re.exec(req.pathname).slice(1)); } catch (e) { err = e; }
     if (dirty || pendingFiles.length) await store.save(db, loaded.meta, pendingFiles); // also keeps lockout counters when the route failed
     if (err) throw err;
-    return json(200, result, ctx.cookies);
+    return { ...json(200, result, ctx.cookies), events };
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
     return json(e instanceof HttpError ? e.code : 500, { error: e instanceof HttpError ? e.message : 'Something went wrong' });
